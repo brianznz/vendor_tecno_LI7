@@ -1,0 +1,64 @@
+name: Import LI7 stock audio LFS blobs
+
+on:
+  push:
+    branches:
+      - lineage-23.2
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import-audio-blobs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout vendor integration branch
+        uses: actions/checkout@v4
+        with:
+          ref: lineage-23.2-audio-integration
+          lfs: true
+
+      - name: Checkout LI7 stock dump with LFS objects
+        uses: actions/checkout@v4
+        with:
+          repository: irtyzzx/LI7-Dumps
+          ref: 15.1.2.128SP01
+          path: stock
+          lfs: true
+
+      - name: Import stock MediaTek and Dolby audio libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p proprietary/vendor/lib64/soundfx
+          cp stock/vendor/lib64/soundfx/libaudiopreprocessing_mtk.so proprietary/vendor/lib64/soundfx/
+          cp stock/vendor/lib64/soundfx/libdlbvol.so proprietary/vendor/lib64/soundfx/
+          cp stock/vendor/lib64/soundfx/libswdap.so proprietary/vendor/lib64/soundfx/
+          cp stock/vendor/lib64/soundfx/libswgamedap.so proprietary/vendor/lib64/soundfx/
+
+          for file in \
+            proprietary/vendor/lib64/soundfx/libaudiopreprocessing_mtk.so \
+            proprietary/vendor/lib64/soundfx/libdlbvol.so \
+            proprietary/vendor/lib64/soundfx/libswdap.so \
+            proprietary/vendor/lib64/soundfx/libswgamedap.so; do
+            test -s "$file"
+            test "$(git check-attr filter -- "$file" | awk '{print $3}')" = "lfs"
+          done
+
+      - name: Commit and push imported LFS blobs
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add proprietary/vendor/lib64/soundfx/libaudiopreprocessing_mtk.so \
+                  proprietary/vendor/lib64/soundfx/libdlbvol.so \
+                  proprietary/vendor/lib64/soundfx/libswdap.so \
+                  proprietary/vendor/lib64/soundfx/libswgamedap.so
+          if git diff --cached --quiet; then
+            echo "All four audio LFS blobs are already present."
+            exit 0
+          fi
+          git commit -m "audio: import LI7 MediaTek and Dolby effects blobs"
+          git push origin HEAD:lineage-23.2-audio-integration
